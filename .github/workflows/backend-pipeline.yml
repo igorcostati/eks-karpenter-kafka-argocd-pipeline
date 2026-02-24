@@ -1,0 +1,68 @@
+name: Backend Pipeline
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/backend/**"
+env:
+  IMAGE_TAG: ${{ github.sha }}
+  BACKEND_REPOSITORY: company-project-system/backend
+permissions:
+  id-token: write 
+  contents: read 
+jobs:
+  backend:
+    name: Backend Jobs
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.0.0
+        with:
+          aws-region: ${{vars.AWS_REGION}}
+          role-to-assume: ${{vars.AWS_ROLE_TO_ASSUME_ARN}}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag, and push docker image to Amazon ECR
+        working-directory: ./apps/backend/YoutubeLiveApp
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          docker build -f Dockerfile -t $REGISTRY/$BACKEND_REPOSITORY:$IMAGE_TAG .
+          docker push $REGISTRY/$BACKEND_REPOSITORY:$IMAGE_TAG
+      
+      - name: Checkout GitOps
+        uses: actions/checkout@v6
+        with:
+          repository: "igorcostati/company-project-system-gitops"
+          token: ${{ secrets.PAT }}
+          path: gitops
+
+      - name: Kustomize edit image
+        working-directory: ./gitops
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          kustomize edit set image $REGISTRY/$BACKEND_REPOSITORY=$REGISTRY/$BACKEND_REPOSITORY:$IMAGE_TAG
+    
+      - name: Commit and push changes
+        working-directory: ./gitops
+        env:        
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ./kustomization.yml
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "[BOT] Update backend image to $REGISTRY/$BACKEND_REPOSITORY:$IMAGE_TAG"
+          git push
