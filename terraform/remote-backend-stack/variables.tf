@@ -13,7 +13,7 @@ variable "assume_role" {
   })
   default = {
     region   = "us-east-1"
-    role_arn = "arn:aws:iam::211125353609:role/devops-eks-karpenter-kafka-argocd-pipeline-role"
+    role_arn = "arn:aws:iam::211125353609:role/devops-iac-aws-eks-karpenter-kafka-argocd-pipeline-role"
   }
 }
 
